@@ -88,6 +88,9 @@ themes or tweakcn).
 and `llms-full.txt` for search engines and LLMs. It needs an LLVM with wasm32 support on `PATH` (macOS:
 `brew install llvm`).
 
+To publish it, commit `site/` to the `gh-pages` branch. Once GitHub Pages has built it, `python3 tools/indexnow.py`
+tells Bing and the other IndexNow engines about every page.
+
 ## License
 
 MIT. The components' class strings come from shadcn/ui (MIT, © shadcn); see [LICENSE](https://github.com/caoxing9/nsh-shadcn/blob/main/LICENSE).

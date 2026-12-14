@@ -33,6 +33,8 @@ SUMMARY = ("nsh-shadcn is shadcn/ui ported to Rust on NSH (Native Shell): every 
 # IndexNow (https://www.indexnow.org): the site serves this key as <key>.txt, so a ping with it is
 # trusted for every URL under SITE. Public by design. tools/indexnow.py sends the sitemap's URLs.
 INDEXNOW_KEY = "c4ca25bdfc3e472db6391ffafed30306"
+# Google Search Console's ownership check (the HTML tag method) for SITE. Public by design.
+GOOGLE_SITE_VERIFICATION = "IzGLW4eCwQ5q7MOkgwIXWCkoSwIvsZJQ42Gne-7BWeU"
 TITLE_INTRO = "nsh-shadcn: shadcn/ui for Rust and native apps"
 TITLE_COMPONENTS = "Components: every shadcn/ui component in Rust · nsh-shadcn"
 
@@ -155,6 +157,7 @@ def head(*, base, url, title, description, image, ld):
         f"<title>{e(title)}</title>",
         f'<meta name="description" content="{e(description)}">',
         f'<link rel="canonical" href="{e(url)}">',
+        f'<meta name="google-site-verification" content="{GOOGLE_SITE_VERIFICATION}">',
         '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="nsh-shadcn">',
         f'<meta property="og:url" content="{e(url)}">',

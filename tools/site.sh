@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the docs site in site/: the gallery's web build in site/demo/ and
 # the docs page (tools/preview.py) that runs it live, with a card per component
-# made from the gallery's screenshots (tools/thumbs.py). Needs the NSH CLI 0.9,
+# made from the gallery's screenshots (tools/thumbs.py), and the image links
+# to it show on social sites (tools/og.py). Needs the NSH CLI 0.9,
 # uv (for Pillow) and an LLVM with wasm32 support on PATH for C dependencies
 # (macOS: `brew install llvm`, then PATH="$(brew --prefix llvm)/bin:$PATH").
 set -eu
@@ -12,6 +13,7 @@ mkdir -p "$ROOT/site"
 mv "$ROOT/site/.web/"* "$ROOT/site/demo"
 rmdir "$ROOT/site/.web"
 uv run --no-project --with pillow python3 "$ROOT/tools/thumbs.py"
+uv run --no-project --with pillow python3 "$ROOT/tools/og.py"
 python3 "$ROOT/tools/preview.py"
 touch "$ROOT/site/.nojekyll"
 echo "site: $ROOT/site"

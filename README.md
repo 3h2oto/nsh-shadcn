@@ -64,7 +64,9 @@ Not ported: `form` (a react-hook-form wrapper; Field covers the layout).
 ## The docs site
 
 `tools/site.sh` builds it in `site/`: the gallery's web build (`nsh package --target web`) and a page per component
-that runs it live. It needs an LLVM with wasm32 support on `PATH` (macOS: `brew install llvm`).
+(`components/<id>/`) that runs it live, with `sitemap.xml`, [`llms.txt`](https://caoxing9.github.io/nsh-shadcn/llms.txt)
+and `llms-full.txt` for search engines and LLMs. It needs an LLVM with wasm32 support on `PATH` (macOS:
+`brew install llvm`).
 
 ## License
 

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Writes site/index.html: the docs site. Every component runs live in the
-page: the gallery's web build (`nsh package --target web`, in site/demo/)
-opens at the component in an iframe, with how to use it and where NSH differs
-from the browser beside it. Its landing page and component index show a card
+"""Writes the docs site's pages in site/: index.html, components/index.html and
+components/<id>/index.html, one page per component, each with its own title,
+description, canonical link and structured data, and its text in the HTML for
+readers without the script (search engines, AI crawlers); then sitemap.xml,
+llms.txt and llms-full.txt. Every component runs live in its page: the
+gallery's web build (`nsh package --target web`, in site/demo/) opens at the
+component in an iframe, with how to use it and where NSH differs from the
+browser beside it. Its landing page and component index show a card
 per component from site/thumbs/ (tools/thumbs.py), when they are there.
 
 The components and their order come from the gallery's pages
@@ -20,6 +24,14 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
 REPO = "https://github.com/caoxing9/nsh-shadcn"
+# Where the site is served (GitHub Pages): canonical links, the sitemap and llms.txt use it.
+SITE = "https://caoxing9.github.io/nsh-shadcn/"
+PLATFORMS = "macOS, iOS, Android, Windows, Linux and the web"
+SUMMARY = ("nsh-shadcn is shadcn/ui ported to Rust on NSH (Native Shell): every component of shadcn's new-york-v4 "
+           "registry, with shadcn's own classes, variants and look, drawn with native views on "
+           f"{PLATFORMS}. One crate that a Rust app calls and a TSX app imports.")
+TITLE_INTRO = "nsh-shadcn: shadcn/ui for Rust and native apps"
+TITLE_COMPONENTS = "Components: every shadcn/ui component in Rust · nsh-shadcn"
 
 FAMILIES = [
     ("button", "Actions"),
@@ -123,6 +135,129 @@ def versions():
     return crate, nsh
 
 
+def component_title(c):
+    return f"{c['title']}: shadcn/ui {c['title']} in Rust for native apps · nsh-shadcn"
+
+
+def component_description(c):
+    return (f"{c['description']} The shadcn/ui {c['title']} in Rust on NSH, with shadcn's classes and variants, "
+            f"drawn with native views on {PLATFORMS}.").strip()
+
+
+def head(*, base, url, title, description, image, ld):
+    """The page's <head> lines that differ per page: <base> first, so every relative URL is from the site's root."""
+    e = lambda v: html.escape(v, quote=True)
+    lines = [
+        f'<base href="{base}">',
+        f"<title>{e(title)}</title>",
+        f'<meta name="description" content="{e(description)}">',
+        f'<link rel="canonical" href="{e(url)}">',
+        '<meta property="og:type" content="website">',
+        '<meta property="og:site_name" content="nsh-shadcn">',
+        f'<meta property="og:url" content="{e(url)}">',
+        f'<meta property="og:title" content="{e(title)}">',
+        f'<meta property="og:description" content="{e(description)}">',
+        f'<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">',
+        f'<meta name="twitter:title" content="{e(title)}">',
+        f'<meta name="twitter:description" content="{e(description)}">',
+        f'<link rel="alternate" type="text/plain" title="llms.txt" href="{SITE}llms.txt">',
+    ]
+    if image:
+        lines += [f'<meta property="og:image" content="{e(image)}">', f'<meta name="twitter:image" content="{e(image)}">']
+    # `</` cannot end the script early: JSON escapes it.
+    lines.append('<script type="application/ld+json">%s</script>'
+                 % json.dumps(ld, ensure_ascii=False).replace("</", "<\\/"))
+    return "\n".join(lines)
+
+
+def static_sidebar(data):
+    """The sidebar as the script draws it, so the page has every link before (or without) the script."""
+    out = ['<h4>Getting started</h4><a href="./">Introduction</a><a href="components/">All components</a>']
+    for _, label in FAMILIES:
+        out.append(f"<h4>{html.escape(label)}</h4>")
+        out += [f'<a href="components/{c["id"]}/">{html.escape(c["title"])}</a>' for c in data if c["family"] == label]
+    return "".join(out)
+
+
+def static_list(data):
+    return "<ul>" + "".join(
+        f'<li><a href="components/{c["id"]}/">{html.escape(c["title"])}</a>: {html.escape(c["description"])}</li>'
+        for c in data) + "</ul>"
+
+
+def static_main(kind, data, c=None):
+    """The page's text for readers without the script (search engines, AI crawlers); the script replaces it."""
+    e = html.escape
+    if kind == "intro":
+        return (f'<div class="page"><div class="content"><h1>shadcn/ui, drawn natively.</h1>'
+                f'<p class="lead">{e(SUMMARY)}</p>'
+                f"<h2>Install</h2><pre><code>cargo add nsh-shadcn   # a Rust app\nnsh add nsh-shadcn     # any NSH app, TSX included</code></pre>"
+                f"<h2>Components</h2>{static_list(data)}</div></div>")
+    if kind == "components":
+        return (f'<div class="page"><div class="content"><h1>Components</h1>'
+                f'<p class="lead">{len(data)} components of shadcn/ui\'s new-york-v4 in Rust, each running live on its page.</p>'
+                f"{static_list(data)}</div></div>")
+    notes = ("<h2>Where NSH differs</h2><ul>" + "".join(f"<li>{e(n)}</li>" for n in c["notes"]) + "</ul>") if c["notes"] else ""
+    usage = f"<h2>Usage</h2><pre><code>{e(c['usage'])}</code></pre>" if c["usage"] else ""
+    partial = f"<p>{e(c['partial'])}</p>" if c["partial"] else ""
+    return (f'<div class="page"><div class="content"><p><a href="components/">Components</a> / {e(c["family"])}</p>'
+            f'<h1>{e(c["title"])}</h1><p class="lead">{e(component_description(c))}</p>{partial}'
+            f'<p><a href="{e(c["source"])}">Source</a> · <a href="{e(c["shadcn"])}">shadcn/ui docs</a></p>'
+            f"<h2>Installation</h2><pre><code>cargo add nsh-shadcn</code></pre>{usage}{notes}</div></div>")
+
+
+def write_seo_files(out, data, crate, nsh):
+    """sitemap.xml, llms.txt and llms-full.txt (https://llmstxt.org). No robots.txt: crawlers read it only at the
+    host's root, which a GitHub Pages project site does not own; submit the sitemap in Search Console instead."""
+    urls = [SITE, SITE + "components/"] + [f"{SITE}components/{c['id']}/" for c in data]
+    with open(os.path.join(out, "sitemap.xml"), "w") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
+        f.writelines(f"  <url><loc>{html.escape(u)}</loc></url>\n" for u in urls)
+        f.write("</urlset>\n")
+    facts = f"""- Install: `cargo add nsh-shadcn` (a Rust app) or `nsh add nsh-shadcn` (any NSH app, TSX included).
+- Version {crate}, on NSH {nsh} (`nsh-core`, `nsh-base`). License: MIT.
+- Platforms: {PLATFORMS}. No web view: NSH draws native views (in the browser, its web runtime).
+- API: a constructor per component (`button("Save")`, `badge("New")`, `card()`), setters named as shadcn's props
+  (`.variant(..)`, `.size(..)`), shorthands for variants (`.outline()`, `.sm()`), `.app_class("..")` like `className`.
+- From TSX: `import {{ Button }} from "nsh-shadcn"; <Button label="Save" variant="outline" size="sm" onPress={{save}} />`.
+- Theme: shadcn's tokens (`background`, `primary`, `radius`…); `"theme"` in `nsh.json` takes shadcn `cssVars`.
+- Not affiliated with shadcn/ui. Source: {REPO}. Crate: https://crates.io/crates/nsh-shadcn."""
+    groups = []
+    for _, label in FAMILIES:
+        items = [c for c in data if c["family"] == label]
+        groups.append(f"### {label}\n\n" + "\n".join(
+            f"- [{c['title']}]({SITE}components/{c['id']}/): {c['description']}" for c in items))
+    with open(os.path.join(out, "llms.txt"), "w") as f:
+        f.write(f"""# nsh-shadcn
+
+> {SUMMARY}
+
+{facts}
+
+## Docs
+
+- [Introduction]({SITE}): install, use from Rust and TSX, theme, differences from the browser
+- [README]({REPO}/blob/main/README.md): overview and component list
+- [DESIGN.md]({REPO}/blob/main/DESIGN.md): how a component is ported and checked against shadcn's rendering
+- [Full text for LLMs]({SITE}llms-full.txt): every component's usage and where NSH differs
+
+## Components
+
+""" + "\n\n".join(groups) + "\n")
+    parts = [f"# nsh-shadcn\n\n> {SUMMARY}\n\n{facts}\n"]
+    for c in data:
+        part = f"## {c['title']} ({c['family']})\n\n{component_description(c)}\n\nDocs: {SITE}components/{c['id']}/ · Source: {c['source']}\n"
+        if c["partial"]:
+            part += f"\n{c['partial']}\n"
+        if c["usage"]:
+            part += f"\n```rust\n{c['usage']}\n```\n"
+        if c["notes"]:
+            part += "\nWhere NSH differs from the browser:\n\n" + "\n".join(f"- {n}" for n in c["notes"]) + "\n"
+        parts.append(part)
+    with open(os.path.join(out, "llms-full.txt"), "w") as f:
+        f.write("\n".join(parts))
+
+
 def main():
     descriptions = json.load(open(os.path.join(HERE, "descriptions.json")))
     out = os.path.join(ROOT, "site")
@@ -155,9 +290,47 @@ def main():
             .replace("__NSH_MINOR__", ".".join(nsh.split(".")[:2]))
             .replace("__COUNT__", str(len(data)))
             .replace("__PREFIX__", f"nsh:{app_id}:"))
-    with open(os.path.join(out, "index.html"), "w") as f:
-        f.write(page)
-    print(f"{os.path.join(out, 'index.html')}: {len(data)} components")
+    page = (page.replace("__TITLE_INTRO__", json.dumps(TITLE_INTRO))
+            .replace("__TITLE_COMPONENTS__", json.dumps(TITLE_COMPONENTS))
+            .replace("__SIDEBAR__", static_sidebar(data)))
+    image = lambda c: f"{SITE}thumbs/{c['id']}-light.webp" if c["thumb"] else None
+    software = {
+        "@type": "SoftwareSourceCode", "name": "nsh-shadcn", "description": SUMMARY, "url": SITE,
+        "codeRepository": REPO, "programmingLanguage": "Rust", "runtimePlatform": f"NSH {nsh}",
+        "license": "https://opensource.org/licenses/MIT", "version": crate,
+        "keywords": "shadcn/ui, shadcn, Rust, native UI, UI components, NSH, cross-platform, macOS, iOS, Android, Windows, Linux",
+    }
+
+    def write(rel, base, kind, title, description, ld, c=None, img=None):
+        path = os.path.join(out, rel, "index.html")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        url = SITE + rel + ("/" if rel else "")
+        meta = head(base=base, url=url, title=title, description=description, image=img,
+                    ld={"@context": "https://schema.org", **ld})
+        with open(path, "w") as f:
+            f.write(page.replace("__HEAD__", meta).replace("__MAIN__", static_main(kind, data, c)))
+
+    first = next((c for c in data if c["thumb"]), None)
+    write("", "./", "intro", TITLE_INTRO, SUMMARY,
+          {"@graph": [{"@type": "WebSite", "name": "nsh-shadcn", "url": SITE, "description": SUMMARY}, software]},
+          img=image(first) if first else None)
+    write("components", "../", "components", TITLE_COMPONENTS,
+          f"All {len(data)} shadcn/ui components ported to Rust on NSH, each running live: buttons, forms, dialogs, menus, charts and more.",
+          {"@type": "CollectionPage", "name": "Components", "url": SITE + "components/", "isPartOf": software})
+    for c in data:
+        url = f"{SITE}components/{c['id']}/"
+        write(f"components/{c['id']}", "../../", "component", component_title(c), component_description(c), {
+            "@graph": [
+                {"@type": "TechArticle", "headline": f"{c['title']} (shadcn/ui in Rust)", "description": component_description(c),
+                 "url": url, "about": c["title"], "isPartOf": {"@type": "WebSite", "name": "nsh-shadcn", "url": SITE},
+                 "codeRepository": REPO},
+                {"@type": "BreadcrumbList", "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Docs", "item": SITE},
+                    {"@type": "ListItem", "position": 2, "name": "Components", "item": SITE + "components/"},
+                    {"@type": "ListItem", "position": 3, "name": c["title"], "item": url}]},
+            ]}, c=c, img=image(c))
+    write_seo_files(out, data, crate, nsh)
+    print(f"{out}: index, components/ and {len(data)} component pages, sitemap.xml, llms.txt, llms-full.txt")
 
 
 ICONS = {
@@ -187,10 +360,7 @@ TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nsh-shadcn — shadcn/ui for native apps</title>
-<meta name="description" content="shadcn/ui for NSH (Native Shell), in Rust: every component of shadcn's new-york-v4, with the same classes and the same look, drawn natively on macOS, iOS, Android, Windows, Linux and the web.">
-<meta property="og:title" content="nsh-shadcn — shadcn/ui for native apps">
-<meta property="og:description" content="Every component of shadcn/ui, drawn natively by NSH. One Rust crate for Rust and TSX apps.">
+__HEAD__
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='4'/%3E%3Cpath d='m8 9 3 3-3 3'/%3E%3Cpath d='M13 15h3'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -537,10 +707,10 @@ footer a { text-underline-offset: 3px; }
 <header class="site-header">
   <div class="container header-inner">
     <button class="icon-btn menu-btn" id="menu" aria-label="Open the menu">__ICON_menu__</button>
-    <a class="logo" href="#">__ICON_logo__<span>nsh-shadcn</span></a>
+    <a class="logo" href="./">__ICON_logo__<span>nsh-shadcn</span></a>
     <nav class="top-nav" aria-label="Site">
-      <a href="#" data-nav="docs">Docs</a>
-      <a href="#components" data-nav="components">Components</a>
+      <a href="./" data-nav="docs">Docs</a>
+      <a href="components/" data-nav="components">Components</a>
       <a href="__REPO__/releases">Changelog</a>
     </nav>
     <div class="spacer"></div>
@@ -551,9 +721,9 @@ footer a { text-underline-offset: 3px; }
   </div>
 </header>
 <div class="container layout">
-  <aside class="sidebar" id="sidebar" aria-label="Components"></aside>
+  <aside class="sidebar" id="sidebar" aria-label="Components">__SIDEBAR__</aside>
   <div class="scrim" id="scrim"></div>
-  <main id="main"></main>
+  <main id="main">__MAIN__</main>
 </div>
 <footer>
   <div class="container">
@@ -575,12 +745,53 @@ const FAMILIES = __FAMILIES__;
 const REPO = "__REPO__";
 const PREFIX = "__PREFIX__";
 const ICON = __ICONS_JSON__;
+const TITLES = {
+  intro: __TITLE_INTRO__,
+  components: __TITLE_COMPONENTS__,
+  component: (c) => `${c.title}: shadcn/ui ${c.title} in Rust for native apps · nsh-shadcn`,
+};
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // A module doc's item: rustdoc links (`[`Field`]`) first, then code spans.
 const inline = (s) => esc(String(s).replace(/\[`([^`]+)`\](?:\([^)]*\))?/g, "`$1`")).replace(/`([^`]+)`/g, "<code>$1</code>");
 const state = { route: null, tab: "preview", filter: "All" };
 const isDark = () => document.documentElement.classList.contains("dark");
+
+// ---- Routes: a real page per component (components/<id>/), for links and search engines ----
+// Every route is a static file (tools/preview.py writes them), and each sets <base> to the site's root.
+const ROOT_PATH = new URL(document.baseURI).pathname;
+const link = (id) => !id || id === "intro" ? "./" : id === "components" ? "components/" : `components/${id}/`;
+function routeFromLocation() {
+  const rest = location.pathname.startsWith(ROOT_PATH) ? location.pathname.slice(ROOT_PATH.length) : "";
+  const m = rest.match(/^components\/([a-z0-9-]+)\/?(?:index\.html)?$/);
+  if (m && DATA.some((d) => d.id === m[1])) return m[1];
+  return /^components\/?(?:index\.html)?$/.test(rest) ? "components" : "intro";
+}
+function go(id) {
+  history.pushState(null, "", new URL(link(id), document.baseURI));
+  render();
+}
+// The old links (#button, #components) go to their page.
+function fromHash() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "components" || DATA.some((d) => d.id === hash)) history.replaceState(null, "", new URL(link(hash), document.baseURI));
+}
+fromHash();
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+// Links within the site change the page without reloading it.
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest("a[href]");
+  if (!a || a.target) return;
+  const url = new URL(a.href);
+  if (url.origin !== location.origin || !url.pathname.startsWith(ROOT_PATH)) return;
+  const rest = url.pathname.slice(ROOT_PATH.length);
+  if (rest && !rest.startsWith("components")) return; // demo/, thumbs/, files
+  e.preventDefault();
+  if (url.href !== location.href) history.pushState(null, "", url);
+  render();
+});
+window.addEventListener("popstate", render);
 
 // ---- Highlighting: one pass over Rust or TSX source ----------------------
 const TOKENS = new RegExp([
@@ -626,13 +837,13 @@ document.addEventListener("click", (e) => {
 function renderSidebar() {
   const current = state.route;
   let html = `<h4>Getting started</h4>
-    <a href="#" class="${current === "intro" ? "active" : ""}">Introduction</a>
-    <a href="#components" class="${current === "components" ? "active" : ""}">All components <small style="margin-left:auto;color:var(--muted-foreground)">${DATA.length}</small></a>`;
+    <a href="./" class="${current === "intro" ? "active" : ""}">Introduction</a>
+    <a href="components/" class="${current === "components" ? "active" : ""}">All components <small style="margin-left:auto;color:var(--muted-foreground)">${DATA.length}</small></a>`;
   for (const family of FAMILIES) {
     const items = DATA.filter((c) => c.family === family);
     html += `<h4>${family}</h4>`;
     for (const c of items) {
-      html += `<a href="#${c.id}" class="${c.id === current ? "active" : ""}">${esc(c.title)}${c.partial ? `<span class="dot" title="${esc(c.partial)}"></span>` : ""}</a>`;
+      html += `<a href="${link(c.id)}" class="${c.id === current ? "active" : ""}">${esc(c.title)}${c.partial ? `<span class="dot" title="${esc(c.partial)}"></span>` : ""}</a>`;
     }
   }
   $("#sidebar").innerHTML = html;
@@ -646,7 +857,7 @@ function card(c) {
   const shot = c.thumb
     ? `<img class="light" src="thumbs/${c.id}-light.webp" alt="" loading="lazy" decoding="async"><img class="dark-img" src="thumbs/${c.id}-dark.webp" alt="" loading="lazy" decoding="async">`
     : "";
-  return `<a class="card" href="#${c.id}"><div class="shot">${shot}</div>
+  return `<a class="card" href="${link(c.id)}"><div class="shot">${shot}</div>
     <div class="meta"><div><b>${esc(c.title)}</b><small>${esc(c.family)}</small></div><p>${esc(c.description)}</p></div></a>`;
 }
 
@@ -683,7 +894,7 @@ function introPage() {
     <p class="lead">Every component of shadcn/ui's new-york-v4, with its own classes, variants and look, drawn by
       <a href="https://nsh.dev">NSH</a> with native views. One Rust crate for Rust and TSX apps.</p>
     <div class="actions">
-      <a class="btn primary lg" href="#components">Browse components ${ICON.arrow}</a>
+      <a class="btn primary lg" href="components/">Browse components ${ICON.arrow}</a>
       <a class="btn lg" href="${REPO}">${ICON.github} GitHub</a>
     </div>
     <div class="install" id="install">
@@ -699,7 +910,7 @@ function introPage() {
     <div class="feature"><div class="ic">${ICON.live}</div><h3>Live here</h3><p>Every page runs the component on NSH's web runtime. Press, type and open things.</p></div>
   </div>
   <div class="section-head"><div><h2>Components</h2><p>__COUNT__ components, checked against shadcn's own rendering in light and dark.</p></div>
-    <a class="btn sm" href="#components">View all ${ICON.arrow}</a></div>
+    <a class="btn sm" href="components/">View all ${ICON.arrow}</a></div>
   <div class="grid">${featured.map(card).join("")}</div>
   <div class="prose">
   <h2 id="rust">Use it from Rust</h2>
@@ -733,7 +944,7 @@ function introPage() {
 function componentsPage() {
   const list = DATA.filter((c) => state.filter === "All" || c.family === state.filter);
   return `<div class="page wide"><div class="content">
-    <div class="crumbs"><a href="#">Docs</a>${ICON.right}<span>Components</span></div>
+    <div class="crumbs"><a href="./">Docs</a>${ICON.right}<span>Components</span></div>
     <h1>Components</h1>
     <p class="lead">__COUNT__ components of shadcn/ui's new-york-v4, each running live on its page.</p>
     <div class="filters" style="margin-top:24px">${["All", ...FAMILIES].map((f) =>
@@ -752,7 +963,7 @@ function componentPage(c) {
       <a href="${c.gallery}">the gallery</a> (<code>use nsh_shadcn as ui;</code>).</p></div>${codeblock(c.usage)}`
     : `<p class="prose">See <a href="${c.gallery}">the gallery's source</a>.</p>`;
   return `<div class="page"><div class="content">
-    <div class="crumbs"><a href="#components">Components</a>${ICON.right}<span>${esc(c.family)}</span></div>
+    <div class="crumbs"><a href="components/">Components</a>${ICON.right}<span>${esc(c.family)}</span></div>
     <h1>${esc(c.title)}</h1>
     <p class="lead">${esc(c.description)}</p>
     <div class="actions">
@@ -778,8 +989,8 @@ function componentPage(c) {
     ${codeblock("cargo add nsh-shadcn", { lang: "sh" })}
     ${notes}
     <nav class="pager">
-      ${prev ? `<a href="#${prev.id}"><small>${ICON.left} Previous</small><span>${esc(prev.title)}</span></a>` : ""}
-      ${next ? `<a class="next" href="#${next.id}"><small>Next ${ICON.right}</small><span>${esc(next.title)}</span></a>` : ""}
+      ${prev ? `<a href="${link(prev.id)}"><small>${ICON.left} Previous</small><span>${esc(prev.title)}</span></a>` : ""}
+      ${next ? `<a class="next" href="${link(next.id)}"><small>Next ${ICON.right}</small><span>${esc(next.title)}</span></a>` : ""}
     </nav>
   </div>
   <aside class="toc"><p>On this page</p><a data-to="preview">Preview</a><a data-to="install">Installation</a>
@@ -802,9 +1013,9 @@ function loadDemo(id) {
 }
 
 function render() {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  const c = DATA.find((d) => d.id === hash);
-  const route = c ? c.id : hash === "components" ? "components" : "intro";
+  const at = routeFromLocation();
+  const c = DATA.find((d) => d.id === at);
+  const route = c ? c.id : at;
   const changed = route !== state.route;
   state.route = route;
   if (changed && c) state.tab = "preview";
@@ -812,13 +1023,13 @@ function render() {
   const main = $("#main");
   if (route === "intro") {
     main.innerHTML = introPage();
-    document.title = "nsh-shadcn — shadcn/ui for native apps";
+    document.title = TITLES.intro;
   } else if (route === "components") {
     main.innerHTML = componentsPage();
-    document.title = "Components — nsh-shadcn";
+    document.title = TITLES.components;
   } else {
     main.innerHTML = componentPage(c);
-    document.title = `${c.title} — nsh-shadcn`;
+    document.title = TITLES.component(c);
     loadDemo(c.id);
   }
   if (changed) window.scrollTo(0, 0);
@@ -876,7 +1087,7 @@ function renderSearch() {
   let html = "", family = null;
   cmdk.items.forEach((c, i) => {
     if (c.family !== family) { family = c.family; html += `<h5>${esc(family)}</h5>`; }
-    html += `<a class="cmdk-item${i === 0 ? " selected" : ""}" role="option" href="#${c.id}" data-i="${i}"><span>${esc(c.title)}</span><small>${esc(c.description || "")}</small></a>`;
+    html += `<a class="cmdk-item${i === 0 ? " selected" : ""}" role="option" href="${link(c.id)}" data-i="${i}"><span>${esc(c.title)}</span><small>${esc(c.description || "")}</small></a>`;
   });
   $("#cmdk-list").innerHTML = html || `<div class="cmdk-empty">No component matches.</div>`;
 }
@@ -900,7 +1111,7 @@ $("#cmdk-q").addEventListener("keydown", (e) => {
   if (e.key === "ArrowUp") { e.preventDefault(); select(cmdk.index - 1); }
   if (e.key === "Enter") {
     const item = cmdk.items[cmdk.index];
-    if (item) { location.hash = item.id; closeSearch(); }
+    if (item) { go(item.id); closeSearch(); }
   }
 });
 document.addEventListener("keydown", (e) => {
@@ -910,12 +1121,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/") { e.preventDefault(); openSearch(); return; }
   const i = DATA.findIndex((d) => d.id === state.route);
   if (i < 0) return;
-  if (e.key === "ArrowRight" && DATA[i + 1]) location.hash = DATA[i + 1].id;
-  if (e.key === "ArrowLeft" && DATA[i - 1]) location.hash = DATA[i - 1].id;
+  if (e.key === "ArrowRight" && DATA[i + 1]) go(DATA[i + 1].id);
+  if (e.key === "ArrowLeft" && DATA[i - 1]) go(DATA[i - 1].id);
 });
 if (/Mac|iPhone|iPad/.test(navigator.platform) === false) $(".search-btn kbd").textContent = "Ctrl K";
 
-window.addEventListener("hashchange", render);
 render();
 </script>
 </body>

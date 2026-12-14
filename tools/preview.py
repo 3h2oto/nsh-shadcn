@@ -35,6 +35,8 @@ SUMMARY = ("nsh-shadcn is shadcn/ui ported to Rust on NSH (Native Shell): every 
 INDEXNOW_KEY = "c4ca25bdfc3e472db6391ffafed30306"
 # Google Search Console's ownership check (the HTML tag method) for SITE. Public by design.
 GOOGLE_SITE_VERIFICATION = "IzGLW4eCwQ5q7MOkgwIXWCkoSwIvsZJQ42Gne-7BWeU"
+# Bing Webmaster Tools' ownership check (the meta tag method). Public by design.
+BING_SITE_VERIFICATION = "462C260276890F8F309F82670EE64FF9"
 TITLE_INTRO = "nsh-shadcn: shadcn/ui for Rust and native apps"
 TITLE_COMPONENTS = "Components: every shadcn/ui component in Rust · nsh-shadcn"
 
@@ -158,6 +160,7 @@ def head(*, base, url, title, description, image, ld):
         f'<meta name="description" content="{e(description)}">',
         f'<link rel="canonical" href="{e(url)}">',
         f'<meta name="google-site-verification" content="{GOOGLE_SITE_VERIFICATION}">',
+        f'<meta name="msvalidate.01" content="{BING_SITE_VERIFICATION}">',
         '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="nsh-shadcn">',
         f'<meta property="og:url" content="{e(url)}">',

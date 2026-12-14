@@ -30,6 +30,9 @@ PLATFORMS = "macOS, iOS, Android, Windows, Linux and the web"
 SUMMARY = ("nsh-shadcn is shadcn/ui ported to Rust on NSH (Native Shell): every component of shadcn's new-york-v4 "
            "registry, with shadcn's own classes, variants and look, drawn with native views on "
            f"{PLATFORMS}. One crate that a Rust app calls and a TSX app imports.")
+# IndexNow (https://www.indexnow.org): the site serves this key as <key>.txt, so a ping with it is
+# trusted for every URL under SITE. Public by design. tools/indexnow.py sends the sitemap's URLs.
+INDEXNOW_KEY = "c4ca25bdfc3e472db6391ffafed30306"
 TITLE_INTRO = "nsh-shadcn: shadcn/ui for Rust and native apps"
 TITLE_COMPONENTS = "Components: every shadcn/ui component in Rust · nsh-shadcn"
 
@@ -210,6 +213,8 @@ def write_seo_files(out, data, crate, nsh):
     """sitemap.xml, llms.txt and llms-full.txt (https://llmstxt.org). No robots.txt: crawlers read it only at the
     host's root, which a GitHub Pages project site does not own; submit the sitemap in Search Console instead."""
     urls = [SITE, SITE + "components/"] + [f"{SITE}components/{c['id']}/" for c in data]
+    with open(os.path.join(out, f"{INDEXNOW_KEY}.txt"), "w") as f:
+        f.write(INDEXNOW_KEY)
     with open(os.path.join(out, "sitemap.xml"), "w") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
         f.writelines(f"  <url><loc>{html.escape(u)}</loc></url>\n" for u in urls)
@@ -293,7 +298,7 @@ def main():
     page = (page.replace("__TITLE_INTRO__", json.dumps(TITLE_INTRO))
             .replace("__TITLE_COMPONENTS__", json.dumps(TITLE_COMPONENTS))
             .replace("__SIDEBAR__", static_sidebar(data)))
-    image = lambda c: f"{SITE}thumbs/{c['id']}-light.webp" if c["thumb"] else None
+    image = lambda c: f"{SITE}thumbs/{c['id']}-light.webp" if c["thumb"] else og
     software = {
         "@type": "SoftwareSourceCode", "name": "nsh-shadcn", "description": SUMMARY, "url": SITE,
         "codeRepository": REPO, "programmingLanguage": "Rust", "runtimePlatform": f"NSH {nsh}",
@@ -310,13 +315,14 @@ def main():
         with open(path, "w") as f:
             f.write(page.replace("__HEAD__", meta).replace("__MAIN__", static_main(kind, data, c)))
 
-    first = next((c for c in data if c["thumb"]), None)
+    og = SITE + "og.png" if os.path.exists(os.path.join(out, "og.png")) else None
     write("", "./", "intro", TITLE_INTRO, SUMMARY,
           {"@graph": [{"@type": "WebSite", "name": "nsh-shadcn", "url": SITE, "description": SUMMARY}, software]},
-          img=image(first) if first else None)
+          img=og)
     write("components", "../", "components", TITLE_COMPONENTS,
           f"All {len(data)} shadcn/ui components ported to Rust on NSH, each running live: buttons, forms, dialogs, menus, charts and more.",
-          {"@type": "CollectionPage", "name": "Components", "url": SITE + "components/", "isPartOf": software})
+          {"@type": "CollectionPage", "name": "Components", "url": SITE + "components/", "isPartOf": software},
+          img=og)
     for c in data:
         url = f"{SITE}components/{c['id']}/"
         write(f"components/{c['id']}", "../../", "component", component_title(c), component_description(c), {
